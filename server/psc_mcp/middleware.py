@@ -37,8 +37,6 @@ def quote_path(path: str) -> str:
     """shlex.quote a remote path after normalizing a leading ~."""
     return shlex.quote(norm_path(path))
 
-import sys
-
 from remotemanager import Computer
 
 # remotemanager's default file-transfer transport is rsync, which version-checks

@@ -210,6 +210,9 @@ def update_job(
 
     All fields are optional — only supplied ones are changed.
     time_limit: new wall time as HH:MM:SS or D-HH:MM:SS (works on running jobs too).
+      On Bridges-2 a non-privileged user may only *lower* TimeLimit, not raise it
+      (raising returns "Access/permission denied") — to extend a job, cancel and
+      resubmit with a larger duration.
     partition, account, reservation: only valid while the job is still queued.
     """
     _check_resource(resource_id)

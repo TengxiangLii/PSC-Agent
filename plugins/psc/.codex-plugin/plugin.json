@@ -1,7 +1,7 @@
 {
   "name": "psc",
   "version": "0.1.0",
-  "description": "Interact with the PSC Bridges-2 supercomputer: submit and monitor Slurm jobs, manage files on the cluster, and search the official User's Guide.",
+  "description": "Interact with the PSC Bridges-2 supercomputer: submit and monitor Slurm jobs, manage files on the cluster, and search the built-in Bridges-2 guide.",
   "author": {
     "name": "TengxiangLii",
     "email": "eipiequal21@gmail.com"

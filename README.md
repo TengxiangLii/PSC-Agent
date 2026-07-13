@@ -1,6 +1,6 @@
 # PSCAgent
 
-Claude Code and Codex plugin for the **PSC Bridges-2** supercomputer — submit and monitor Slurm jobs, manage files on the cluster, and search the official documentation, all from the agent.
+Claude Code and Codex plugin for the **PSC Bridges-2** supercomputer — submit and monitor Slurm jobs, manage files on the cluster, and search the built-in Bridges-2 guide, all from the agent.
 
 Bridges-2 is a heterogeneous, CPU-first system: the RM and RM-shared partitions are the workhorse regular-memory nodes, with GPU and Extreme-Memory (EM) partitions as alternate modes for specialized work.
 
