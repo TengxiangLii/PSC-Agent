@@ -1,17 +1,18 @@
 # IRI Facility API coverage checklist
 
-Tracks how far `hokusai-hpc` covers the [IRI Facility API](https://api.alcf.anl.gov/)
+Tracks how far `psc-hpc` covers the [IRI Facility API](https://api.alcf.anl.gov/)
 (ALCF implementation, spec at api.alcf.anl.gov/openapi.json — not committed; fetch
 it when needed, see AGENTS.md). Each IRI endpoint maps to an MCP
-tool executed on HBW2 over SSH via remotemanager — there is no REST service;
+tool executed on Bridges-2 over SSH via remotemanager — there is no REST service;
 we emulate the API's shape and semantics.
 
-**The ✅/🔜/❌ verdicts below are specific to HBW2.** They are not inherited from
-the machine this plugin was ported from — each was re-decided against what HBW2
-can actually do. The same endpoint can be implementable on one machine and not
-another (e.g. the `project_allocations` endpoints are deferred on AI4S, which has
-no allocation accounting, but implementable on HBW2 via `listcpu`). When porting
-to a new machine, re-decide every row from scratch.
+**The ✅/🔜/❌ verdicts below are specific to Bridges-2.** They are not inherited
+from the machine this plugin was ported from — each was re-decided against what
+Bridges-2 can actually do. The same endpoint can be implementable on one machine
+and not another (e.g. the `project_allocations` endpoints were deferred on AI4S,
+which has no allocation accounting, but implementable on HBW2 via `listcpu` and
+on Bridges-2 via the `projects` command's remaining-SU columns). When porting to
+a new machine, re-decide every row from scratch.
 
 Legend: ✅ implemented · 🔜 planned next · ❌ deferred (with reason)
 
@@ -19,7 +20,7 @@ Legend: ✅ implemented · 🔜 planned next · ❌ deferred (with reason)
 
 | IRI endpoint | Tool | Status | Notes |
 |---|---|---|---|
-| GET /facility | `get_facility` | ✅ | Static data from `data/hokusai_config.json` |
+| GET /facility | `get_facility` | ✅ | Static data from `data/psc_config.json` |
 | GET /facility/sites | — | ❌ | Single-site deployment; fold into `get_facility` if ever needed |
 | GET /facility/sites/{site_id} | — | ❌ | Same |
 
@@ -27,9 +28,9 @@ Legend: ✅ implemented · 🔜 planned next · ❌ deferred (with reason)
 
 | IRI endpoint | Tool | Status | Notes |
 |---|---|---|---|
-| GET /status/resources | `get_resources` | ✅ | One resource (`hokusai`) with per-partition node summary from sinfo |
+| GET /status/resources | `get_resources` | ✅ | One resource (`bridges2`) with per-partition node summary from sinfo |
 | GET /status/resources/{resource_id} | `get_resource` | ✅ | Per-partition node counts + drained nodes with reasons (`sinfo -R`) |
-| GET /status/incidents | — | ❌ | No incident data source on HBW2; closest signal is drained nodes / maintenance reservations (`scontrol show reservation`) |
+| GET /status/incidents | — | ❌ | No incident data source on Bridges-2; closest signal is drained nodes / maintenance reservations (`scontrol show reservation`) |
 | GET /status/incidents/{id} | — | ❌ | Same |
 | GET /status/events | — | ❌ | Same |
 | GET /status/events/{id} | — | ❌ | Same |
@@ -38,20 +39,20 @@ Legend: ✅ implemented · 🔜 planned next · ❌ deferred (with reason)
 
 | IRI endpoint | Tool | Status | Notes |
 |---|---|---|---|
-| GET /account/capabilities | — | ❌ | No equivalent concept exposed on HBW2 |
+| GET /account/capabilities | — | ❌ | No equivalent concept exposed on Bridges-2 |
 | GET /account/capabilities/{id} | — | ❌ | Same |
-| GET /account/projects | `get_projects` | ✅ | `sacctmgr show associations user=$USER` |
+| GET /account/projects | `get_projects` | ✅ | **Re-decided for Bridges-2.** Source (HBW2) used `sacctmgr show associations user=$USER`; Bridges-2 instead parses the `projects` command, which lists grant charge IDs (e.g. `abc000000p`) the user can bill against |
 | GET /account/projects/{id} | `get_project` | ✅ | Filter over `get_projects` |
-| GET .../project_allocations | — | 🔜 | **Re-decided for HBW2 (was ❌ on AI4S).** HBW2 exposes per-project core-time budgets via `listcpu -p <project>` (per-subsystem Used/Limit hours + expiry) — implementable. Verify live `listcpu` output before writing the parser. |
-| GET .../project_allocations/{id} | — | 🔜 | Same `listcpu` source, single allocation (per subsystem: mpc/lmc/gpu) |
-| GET .../user_allocations | — | 🔜 | `listcpu -p <project>` also lists per-user usage rows |
+| GET .../project_allocations | — | 🔜 | **Re-decided for Bridges-2 (was ✅/`listcpu`-backed on HBW2).** Bridges-2's `projects` output includes remaining SUs per allocation alongside the charge ID, so this is implementable — but the exact column layout is verified live against a real account in Task 12 before the parser is written |
+| GET .../project_allocations/{id} | — | 🔜 | Same `projects` source, single allocation |
+| GET .../user_allocations | — | 🔜 | `projects` also lists per-user usage; same live-verification caveat as above |
 | GET .../user_allocations/{id} | — | 🔜 | Same |
 
 ## compute
 
 | IRI endpoint | Tool | Status | Notes |
 |---|---|---|---|
-| POST /compute/job/{resource_id} | `submit_job` | ✅ | JobSpec → sbatch script (kept in `~/.hokusai/jobs/`); returns `{job_id, script_path}` — see deviation note below |
+| POST /compute/job/{resource_id} | `submit_job` | ✅ | JobSpec → sbatch script (kept in `~/.psc/jobs/`); returns `{job_id, script_path}` — see deviation note below |
 | PUT /compute/job/{rid}/{job_id} | `update_job` | ✅ | `scontrol update job`; time_limit works on running jobs; partition/account/reservation queued-only |
 | GET /compute/status/{rid}/{job_id} | `get_job_status` | ✅ | Returns our `JobStatus` directly — see deviation note below |
 | POST /compute/status/{rid} | `get_job_statuses` | ✅ | Batch; empty list = current user's last 2 days |
@@ -92,7 +93,7 @@ Legend: ✅ implemented · 🔜 planned next · ❌ deferred (with reason)
 
 ## Known deviations from the IRI/PSI-J schemas
 
-Verified against the ALCF IRI spec (fetched 2026-06-12 from api.alcf.anl.gov/openapi.json).
+Verified against the ALCF IRI spec (fetched 2026-07-13 from api.alcf.anl.gov/openapi.json).
 
 ### JobAttributes
 
@@ -110,8 +111,9 @@ Verified against the ALCF IRI spec (fetched 2026-06-12 from api.alcf.anl.gov/ope
 | `processes_per_node` | present | present ✅ | — |
 | `process_count` | present (total processes) | absent | 🔜 Add; alternative to `processes_per_node × node_count` |
 | `cpu_cores_per_process` | present | present ✅ | — |
-| `gpu_cores_per_process` | present (PSI/J standard) | absent | ✅ Added as fallback; HBW2 uses `gpus` |
-| `gpus` | absent (HBW2 extension) | present | Keep — maps to `--gpus` (GPU server only); GPUs are optional on this CPU-first machine |
+| `gpu_cores_per_process` | present (PSI/J standard) | absent | ✅ Added as fallback; Bridges-2 uses `gpus` (+ `gpu_type`) |
+| `gpus` | absent (Bridges-2 extension) | present | Keep — maps to `--gpus` (GPU/GPU-shared partitions only); GPUs are optional on this CPU-first machine |
+| `gpu_type` | absent (Bridges-2 extension) | present | Keep — qualifies `--gpus=<type>:N` (one of `h100-80`, `l40s-48`, `v100-32`, `v100-16`); required whenever `gpus` is set |
 | `exclusive_node_use` | present | absent | 🔜 Add; maps to `--exclusive` |
 | `memory` | present (bytes) | absent | 🔜 Add; maps to `--mem` (convert bytes → MB for sbatch) |
 
@@ -133,7 +135,7 @@ Verified against the ALCF IRI spec (fetched 2026-06-12 from api.alcf.anl.gov/ope
 | `pre_launch` | present (script before job) | absent | 🔜 Add; prepend to sbatch script body |
 | `post_launch` | present (script after job) | absent | 🔜 Add; append to sbatch script body |
 | `launcher` | present (e.g. `srun`, `mpirun`) | absent | 🔜 Add; prepend to `executable` in script |
-| `container` | present (Container: image + mounts) | present ✅ | Singularity on HBW2; `--nv` added when GPUs requested; launcher placed outside singularity exec |
+| `container` | present (Container: image + mounts) | present ✅ | Singularity on Bridges-2; `--nv` added when GPUs requested; launcher placed outside singularity exec |
 
 ### JobState
 
@@ -162,4 +164,4 @@ This is an intentional deviation. Document it clearly to callers.
 
 ### resource_id
 
-Accepted and validated in all compute/filesystem tools but there is a single resource: `hokusai`.
+Accepted and validated in all compute/filesystem tools but there is a single resource: `bridges2`.
