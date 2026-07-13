@@ -56,11 +56,13 @@ def render_script(spec: JobSpec) -> str:
     if res.cpu_cores_per_process:
         lines.append(f"#SBATCH --cpus-per-task={res.cpu_cores_per_process}")
 
-    # GPUs are optional on HBW2 (GPU server only). `gpus` (HBW2 extension →
-    # --gpus) takes precedence over the PSI/J gpu_cores_per_process.
+    # GPUs are optional (GPU / GPU-shared partitions). `gpus` (→ --gpus) takes
+    # precedence over the PSI/J gpu_cores_per_process. Bridges-2 qualifies the
+    # request by type: --gpus=<type>:N (batch); emit plain --gpus=N if untyped.
     gpus = res.gpus if res.gpus else res.gpu_cores_per_process
     if gpus:
-        lines.append(f"#SBATCH --gpus={gpus}")
+        flag = f"{res.gpu_type}:{gpus}" if res.gpu_type else str(gpus)
+        lines.append(f"#SBATCH --gpus={flag}")
 
     if res.exclusive_node_use:
         lines.append("#SBATCH --exclusive")
@@ -131,7 +133,7 @@ def submit(spec: JobSpec) -> dict:
     """
     stamp = time.strftime("%Y%m%d-%H%M%S")
     script_path = write_remote_file(
-        f".hokusai/jobs/{spec.name}-{stamp}.sh", render_script(spec)
+        f".psc/jobs/{spec.name}-{stamp}.sh", render_script(spec)
     )
     output = run_command(f"sbatch --parsable {shlex.quote(script_path)}")
     # --parsable prints "<job_id>" or "<job_id>;<cluster>"
