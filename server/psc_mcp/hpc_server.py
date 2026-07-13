@@ -5,6 +5,7 @@ filesystem); each operation is executed on the Bridges-2 login node over SSH
 via remotemanager, since Bridges-2 does not expose a REST facility API itself.
 Coverage of the full API is tracked in IRI_CHECKLIST.md at the repo root.
 """
+import re
 import shlex
 
 from mcp.server.fastmcp import FastMCP
@@ -95,22 +96,37 @@ def _resource_detail(include_drain: bool = False) -> dict:
 
 # === account =================================================================
 
+# Grant charge IDs look like 3+ letters + digits + trailing 'p' (e.g. tra210016p).
+_PROJECT_ID = re.compile(r"([a-z]{2,}\d{4,}p)\b")
+
+
 def _parse_projects(output: str) -> list[dict]:
     """Parse `projects` output into IRI project dicts.
 
-    Bridges-2's `projects` command prints one block/line per allocation with the
-    charge ID (e.g. abc000000p), title, and remaining SUs. Field layout is
-    verified live (Task 12); this parser keys on the grant-charge-id token.
+    Bridges-2's `projects` command renders each allocation as a Unicode box
+    whose header line carries the grant charge ID (e.g. tra210016p), the
+    allocation title, and a ⭐ / [Default] marker for the default allocation.
+    Per-resource SU balances live on later lines of the box (surfaced by the
+    allocation endpoints, not here). We key on the charge-ID token — the value
+    used as JobAttributes.account / sbatch --account — deduping since the same
+    ID can reappear in an /ocean/projects path row.
     """
-    projects = []
+    projects: list[dict] = []
+    seen: set[str] = set()
     for line in output.splitlines():
-        line = line.strip()
-        # Grant charge IDs look like 3 letters + digits + trailing 'p'
-        import re
-        m = re.match(r"^([a-z]{2,}\d{5,}p)\b", line)
-        if not m:
+        m = _PROJECT_ID.search(line)
+        if not m or m.group(1) in seen:
             continue
-        projects.append({"id": m.group(1), "raw": line})
+        pid = m.group(1)
+        seen.add(pid)
+        # Title: text after "<id>:" up to " (PI:", " [", or a box-drawing char.
+        after = line.split(pid, 1)[1].lstrip(": ")
+        title = re.split(r"\s*\(PI:|\s*\[|[│╮╭╯╰─━]", after)[0].strip()
+        projects.append({
+            "id": pid,
+            "title": title or None,
+            "default": "⭐" in line or "[Def" in line,
+        })
     return projects
 
 

@@ -37,12 +37,31 @@ def quote_path(path: str) -> str:
     """shlex.quote a remote path after normalizing a leading ~."""
     return shlex.quote(norm_path(path))
 
+import sys
+
 from remotemanager import Computer
+
+# remotemanager's default file-transfer transport is rsync, which version-checks
+# the local rsync (>=3.0.0) the moment a Computer/URL is constructed. We never
+# use rsync — every call goes through Computer.cmd (SSH exec) or base64-echo
+# writes in run_command/write_remote_file — but the gate still fires and refuses
+# to build against the rsync 2.6.9 that ships on stock macOS. Relax the minimum
+# so construction succeeds; the transport itself stays unused. The constant lives
+# on the submodule, which the transport package shadows with a same-named class,
+# so reach it through sys.modules rather than an attribute import.
+import remotemanager.transport.rsync  # noqa: F401  (register in sys.modules)
+sys.modules["remotemanager.transport.rsync"].RSYNC_MIN_VERSION = "0.0.0"
 
 from psc_mcp import config
 
 # Cap what a single call can pour into the MCP context.
 OUTPUT_LIMIT_BYTES = 200_000
+
+# Per-command SSH timeout. remotemanager defaults to 5s, but each call opens a
+# fresh SSH connection and the Bridges-2 login nodes can take well over 5s to
+# accept one under connection throttling — so a generous ceiling avoids spurious
+# timeouts on otherwise-successful commands.
+SSH_TIMEOUT = 60
 
 
 @lru_cache(maxsize=1)
@@ -70,7 +89,8 @@ def run_command(cmd: str) -> str:
     with contextlib.redirect_stdout(sys.stderr):
         try:
             result = get_frontend().cmd(
-                f"echo {encoded} | base64 -d | bash -l", raise_errors=False,
+                f"echo {encoded} | base64 -d | bash -l",
+                raise_errors=False, timeout=SSH_TIMEOUT,
             )
         except Exception as exc:
             if not config.CONFIG_PATH.exists():
