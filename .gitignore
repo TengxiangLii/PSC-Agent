@@ -12,3 +12,5 @@ remotemanager.log
 *.pdf
 # Third-party IRI spec (ALCF, no redistribution license) — fetch when needed (see AGENTS.md)
 openapi.json
+build/
+uv.lock
