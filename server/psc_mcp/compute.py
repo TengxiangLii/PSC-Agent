@@ -38,7 +38,7 @@ def _parse_exit_code(s: str) -> int | None:
 
 
 def render_script(spec: JobSpec) -> str:
-    """Render a JobSpec as an HBW2 sbatch script."""
+    """Render a JobSpec as a Bridges-2 sbatch script."""
     res = spec.resources
     attr = spec.attributes
 

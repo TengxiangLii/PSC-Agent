@@ -1,8 +1,8 @@
-"""MCP server for HOKUSAI BigWaterfall2 (HBW2), modeled on the IRI Facility API.
+"""MCP server for PSC Bridges-2, modeled on the IRI Facility API.
 
 Tool groups mirror the IRI resource groups (facility, status, compute,
-filesystem); each operation is executed on the HBW2 front-end node over SSH via
-remotemanager, since HBW2 does not expose a REST facility API itself.
+filesystem); each operation is executed on the Bridges-2 login node over SSH
+via remotemanager, since Bridges-2 does not expose a REST facility API itself.
 Coverage of the full API is tracked in IRI_CHECKLIST.md at the repo root.
 """
 import shlex
@@ -14,9 +14,9 @@ from psc_mcp.middleware import quote_path, run_command, write_remote_file
 from psc_mcp.models import CompressionType, Job, JobSpec
 from psc_mcp.serving import serve
 
-mcp = FastMCP("hokusai-hpc")
+mcp = FastMCP("psc-hpc")
 
-RESOURCE_ID = "hokusai"
+RESOURCE_ID = "bridges2"
 
 
 def _check_resource(resource_id: str) -> None:
@@ -28,11 +28,12 @@ def _check_resource(resource_id: str) -> None:
 
 @mcp.tool()
 def get_facility() -> dict:
-    """Describe the HBW2 facility: subsystems, partitions, modules, storage, conventions.
+    """Describe the Bridges-2 facility: subsystems, partitions, modules, storage, conventions.
 
-    Static reference data (no SSH round-trip). HBW2 is a CPU-first system; the
-    MPC (and large-memory LMC) carry the bulk of the work, with a small GPU
-    server for postprocessing. (IRI: GET /facility)
+    Static reference data (no SSH round-trip). Bridges-2 is a heterogeneous,
+    CPU-first system; the RM / RM-shared partitions (128-core AMD EPYC,
+    256 GB) carry most work, with GPU (H100/L40S/V100) and Extreme-Memory
+    (4 TB) partitions as alternate modes. (IRI: GET /facility)
     """
     return config.load_cluster_config()
 
@@ -43,7 +44,7 @@ def get_facility() -> dict:
 def get_resources() -> list[dict]:
     """List compute resources and their live state. (IRI: GET /status/resources)
 
-    Returns the HBW2 resource with a per-partition node-state summary
+    Returns the Bridges-2 resource with a per-partition node-state summary
     (allocated/idle/other/total) from sinfo.
     """
     return [_resource_detail()]
@@ -78,7 +79,7 @@ def _resource_detail(include_drain: bool = False) -> dict:
     resource: dict = {
         "id": RESOURCE_ID,
         "type": "compute",
-        "description": "RIKEN HOKUSAI BigWaterfall2 (Intel Xeon, x86_64; CPU-first with a small H100 GPU server)",
+        "description": "PSC Bridges-2 (AMD EPYC 7742 CPU nodes; heterogeneous with H100/L40S/V100 GPU and 4 TB Extreme-Memory partitions)",
         "partitions": partitions,
     }
     if include_drain:
@@ -95,42 +96,39 @@ def _resource_detail(include_drain: bool = False) -> dict:
 # === account =================================================================
 
 def _parse_projects(output: str) -> list[dict]:
-    # Default sacctmgr column order (--parsable2, no --format):
-    # Cluster|Account|User|Partition|Share|Priority|...(12 more)...|QOS|Def QOS|GrpTRESRunMins
+    """Parse `projects` output into IRI project dicts.
+
+    Bridges-2's `projects` command prints one block/line per allocation with the
+    charge ID (e.g. abc000000p), title, and remaining SUs. Field layout is
+    verified live (Task 12); this parser keys on the grant-charge-id token.
+    """
     projects = []
-    for line in output.strip().splitlines():
-        parts = line.split("|")
-        if len(parts) < 18 or parts[0] == "Cluster":
+    for line in output.splitlines():
+        line = line.strip()
+        # Grant charge IDs look like 3 letters + digits + trailing 'p'
+        import re
+        m = re.match(r"^([a-z]{2,}\d{5,}p)\b", line)
+        if not m:
             continue
-        projects.append({
-            "id": parts[1],       # Account name — used as JobAttributes.account
-            "cluster": parts[0],
-            "user": parts[2],
-            "qos": parts[17] or None,
-        })
+        projects.append({"id": m.group(1), "raw": line})
     return projects
 
 
 @mcp.tool()
 def get_projects() -> list[dict]:
-    """List projects (Slurm accounts) the current user belongs to.
+    """List allocations (Slurm accounts) the current user can charge.
     (IRI: GET /account/projects)
 
-    Each project has an id (account name) used in JobAttributes.account.
+    Each project's id is the grant charge ID (e.g. abc000000p) used as
+    JobAttributes.account / sbatch --account.
     """
-    output = run_command(
-        "sacctmgr show associations user=$USER --parsable2 --noheader"
-    )
-    return _parse_projects(output)
+    return _parse_projects(run_command("projects"))
 
 
 @mcp.tool()
 def get_project(project_id: str) -> dict:
-    """Get details for a single project (Slurm account).
-    (IRI: GET /account/projects/{id})
-    """
-    projects = get_projects()
-    for p in projects:
+    """Get details for a single allocation. (IRI: GET /account/projects/{id})"""
+    for p in get_projects():
         if p["id"] == project_id:
             return p
     raise ValueError(f"Project '{project_id}' not found for current user")
@@ -142,14 +140,13 @@ def get_project(project_id: str) -> dict:
 def submit_job(spec: JobSpec, resource_id: str = RESOURCE_ID) -> dict:
     """Submit a job described by a JobSpec. (IRI: POST /compute/job/{resource_id})
 
-    The spec is rendered as an sbatch script (kept under ~/.hokusai/jobs/ on
+    The spec is rendered as an sbatch script (kept under ~/.psc/jobs/ on
     the cluster for auditability) and submitted. Returns the job_id and the
-    script path. HBW2 notes: attributes.queue_name picks the partition
-    (mpc/mpc_l/lmc for CPU work, gpu for the GPU server); attributes.account
-    (a project ID like RB999999) is required and falls back to the configured
-    default; describe CPU work with resources.processes_per_node (MPI ranks)
-    and cpu_cores_per_process (threads); executable may be a shell line such as
-    'module load intel && srun ./a.out'.
+    script path. Bridges-2 notes: attributes.queue_name picks the partition
+    (RM-shared default, RM/RM-512 for full CPU nodes, EM for large memory,
+    GPU/GPU-shared for GPUs); attributes.account (an allocation ID like
+    abc000000p) is required and falls back to the configured default;
+    request GPUs with resources.gpus + resources.gpu_type.
     """
     _check_resource(resource_id)
     return compute.submit(spec)
@@ -312,7 +309,7 @@ def fs_download(path: str) -> str:
         raise ValueError(
             f"File is {size:,} bytes — exceeds 5 MB limit. "
             f"Compress it first with fs_compress, or transfer with: "
-            f"scp hokusai:{path} ."
+            f"scp bridges2:{path} ."
         )
     return run_command(f"base64 {quote_path(path)}")
 
@@ -434,14 +431,14 @@ def fs_extract(
 
 @mcp.tool()
 def run_command_on_cluster(command: str) -> str:
-    """Run an arbitrary shell command on the HBW2 front-end node (extension —
+    """Run an arbitrary shell command on the Bridges-2 login node (extension —
     not an IRI endpoint).
 
     Use only when no dedicated tool fits, e.g. 'module avail' to list software,
-    'listcpu -p <project>' to check core-time, or 'lfs quota -p $UID $HOME' for
-    disk usage. Runs under a login shell from the home directory; returns
-    stdout+stderr. Do not run heavy computation on the front-end — submit a job
-    instead.
+    'projects' to check allocation/SU balance, or 'du -sh $PROJECT' for disk
+    usage. Runs under a login shell from the home directory; returns
+    stdout+stderr. Do not run heavy computation on the login node — submit a
+    job instead.
     """
     return run_command(command)
 
