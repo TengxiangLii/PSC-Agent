@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "psc-mcp"
+version = "0.2.15"
+description = "MCP servers for the PSC Bridges-2 supercomputer: Slurm interaction and documentation search."
+requires-python = ">=3.10"
+dependencies = [
+    "mcp",
+    "remotemanager",
+    "httpx",
+    "numpy",
+]
+
+[project.scripts]
+psc-hpc-mcp = "psc_mcp.hpc_server:main"
+psc-docs-mcp = "psc_mcp.docs_server:main"
+psc-doctor = "psc_mcp.doctor:main"
+
+[tool.setuptools.packages.find]
+include = ["psc_mcp*"]
+
+[tool.setuptools.package-data]
+psc_mcp = [
+    "data/*.json",
+    "data/*.md",
+    "data/docs_index/*",
+]
