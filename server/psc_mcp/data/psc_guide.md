@@ -1,159 +1,142 @@
-# HOKUSAI BigWaterfall2 (HBW2)
+# PSC Bridges-2 Guide
 
-An original, plain-language orientation to the HOKUSAI BigWaterfall2 (HBW2)
-system, written for users who drive it through HokusaiAgent. It records the
-site-specific facts that shape how you ask for work — not general HPC/Linux
-background, and not a command reference. Stable facts (partition names, node
-shapes, paths) are stated here so the agent can size a job without a round-trip;
-genuinely changing values (queue occupancy, your budget balance, exact installed
-versions) are left to the live system, which the agent queries on demand.
+An original, plain-language orientation to PSC's Bridges-2 system, written for
+users working through the agent. It records the site-specific facts that shape
+how you ask for work — not general HPC/Linux background, and not a command
+reference. Anything that changes minute to minute (queue occupancy, your SU
+balance, exact module versions) is left to the live system, which the agent
+queries on demand instead of trusting a frozen number here.
 
-## What HBW2 is
+## Choosing a partition
 
-HBW2 is a CPU-first supercomputer at RIKEN, scheduled with Slurm and reached
-through shared front-end login nodes. Three subsystems:
+Bridges-2 is CPU-first: regular-memory (RM) nodes carry the bulk of the
+workload, with GPU and Extreme-Memory (EM) partitions as first-class
+alternates for jobs that specifically need them.
 
-- **MPC (Massively Parallel Computer)** — the workhorse: 312 standard nodes, each
-  with 112 Intel Xeon cores (two 56-core sockets) and ~112 GiB of memory. Most
-  work runs here.
-- **LMC (Large Memory)** — 2 nodes with ~2.7 TiB of memory each, for jobs that
-  need very large memory on a single host.
-- **GPU** — a small 4-node server with NVIDIA H100 GPUs, mainly for
-  postprocessing. Secondary; most HBW2 work is CPU/MPI.
+**RM-shared is the recommended default for most jobs.** It gives you a
+fractional slice of a regular-memory node (roughly 2 GB of RAM per core you
+request) rather than the whole thing. Because you're billed only for the
+cores and memory you actually use, RM-shared jobs charge fewer Service Units
+and tend to start faster than a request for a full node — use it unless your
+job specifically needs a whole node's resources.
 
-The practical consequence for working with the agent: think CPU and MPI first,
-describe jobs in nodes/processes/threads, and reach for GPUs only when a workload
-genuinely needs one.
+Reach for the other partitions only when RM-shared doesn't fit:
 
-## Getting on the system
+- **RM** — a full regular-memory node (128 cores, 256 GB). Use it when a job
+  genuinely needs all the cores/memory on one node, or needs multiple whole
+  nodes for large MPI jobs.
+- **RM-512** — the same full-node shape as RM but with 512 GB of memory
+  instead of 256 GB, for memory-hungry single-node jobs that don't need EM's
+  4 TB.
+- **EM (Extreme Memory)** — up to 4 TB of RAM on a 96-core node (roughly 1 TB
+  per 24 cores). Reserve this for jobs whose working set won't fit even in
+  RM-512. EM is batch-only (no interactive sessions) and allows much longer
+  wall times than the other partitions.
+- **GPU / GPU-shared** — for work that needs an accelerator. GPU gives you a
+  full GPU node; GPU-shared gives you a fractional slice (fewer GPUs, less
+  CPU) when your job doesn't need all eight GPUs on a node.
 
-You connect over SSH to `hokusai.riken.jp`, load-balanced across login nodes
-`hokusai1`–`hokusai4`. Authentication is by SSH key only — no password prompts —
-so register your public key through the web portal (https://hokusai.riken.jp/hbw2/)
-before your first login. The portal also lists current application versions and
-hosts the official manuals.
+## Requesting GPUs by type
 
-Login nodes are for editing, building, staging files, and submitting. They are
-shared and lightly resourced, so anything heavier than a quick check belongs in a
-job — have the agent submit it rather than running it on the front end.
+Bridges-2 has more than one GPU generation, so a GPU request must name which
+kind you want, not just how many. The available types are `h100-80`
+(NVIDIA H100, 80 GB), `l40s-48` (NVIDIA L40S, 48 GB), `v100-32` (NVIDIA V100,
+32 GB), and `v100-16` (NVIDIA V100, 16 GB).
 
-## Projects and your compute budget
+When you ask the agent for GPUs, give both the count and the type — the agent
+turns that into a batch request shaped like `--gpus=<type>:N` (e.g.
+`--gpus=v100-32:2` for two 32 GB V100s). Omitting the type, or asking for a
+type that doesn't exist on the system, is one of the most common reasons a
+job fails to schedule — see Common failure modes below.
 
-Every job is billed to a project and you must name one when you submit (the
-scheduler flag is `--account`). Project IDs are short codes: RIKEN projects begin
-`RB` (e.g. `RB99999`); HPCI projects derive from an `HP` code. The agent can hold
-a default project and let you override it per job.
+## Storage tiers and what goes where
 
-Each project has a finite core-time allowance, spent as jobs run and recovering
-gradually under a fair-share policy — so steady use through the year beats bursts,
-and when the allowance is exhausted the project's new jobs stop starting. The
-remaining balance changes continuously; ask the agent to read it live rather than
-assuming it.
+Four storage locations, each suited to a different lifetime and access
+pattern:
 
-## Choosing where a job runs
+- **$HOME** (`/jet/home/<user>`) — your login-node home directory. Small
+  quota (25 GB), meant for source code, scripts, and configuration — not
+  data. Filling it up breaks logins and job submission (see Common failure
+  modes).
+- **$PROJECT** (`/ocean/projects/<group>/<user>`, the "Ocean" filesystem) —
+  your persistent, allocation-backed storage for datasets, results, and
+  anything you need to keep across jobs. This is where project data belongs.
+- **$LOCAL** — node-local NVMe scratch that exists only for the lifetime of a
+  job. It's the fastest storage available and a good target for staging
+  inputs or writing heavy intermediate I/O during a run, but you must copy
+  anything you want to keep back to $PROJECT before the job ends — it's wiped
+  afterward.
+- **$RAMDISK** — an in-memory scratch area on your job's nodes, faster still
+  than $LOCAL but with the same rule: contents disappear when the job ends,
+  so treat it as working space only.
 
-A partition selects the subsystem and bounds wall time. The defaults if you don't
-say otherwise: 1 hour of wall time, and a per-core memory share of 1 GiB on MPC,
-30 GiB on LMC, 4 GiB on GPU (asking for more memory can raise the number of cores
-you are billed for).
+Both $HOME and $PROJECT are purged three months after the allocation that
+owns them expires, so renew or migrate data before that window closes.
 
-| partition | use for | cores/node | memory/node | max wall time |
-|---|---|---|---|---|
-| `mpc` (default) | everyday CPU / MPI work | 112 | ~112 GiB | ~24 h |
-| `mpc_l` | longer CPU runs | 112 | ~112 GiB | ~72 h |
-| `lmc` | very-large-memory jobs | 96 | ~2.7 TiB | ~24 h |
-| `gpu` | GPU batch work | 112 | large | ~72 h |
-| `gpu_i` | interactive GPU sessions | 112 | large | ~24 h |
+## Allocations and Service Units (SUs)
 
-How many nodes each partition has and how busy it is right now both change over
-time — let the agent read current state (`get_facility` / live status) and tell
-you where a job will start soonest, rather than planning around remembered counts.
-For a GPU job, request GPUs explicitly (one GPU also reserves roughly 28 CPU
-cores); the agent handles the GPU-specific scheduling details.
+Every job runs against an allocation, charged in Service Units. You (or the
+agent on your behalf) name which allocation to charge with `--account`
+(equivalently, the `account` field on a job request) using its ID — a short
+code like `abc000000p`. If you belong to more than one allocation, ask the
+agent to switch your default with `change_primary_group` rather than passing
+`--account` on every job.
 
-## Storage
+To see which allocations you belong to and how many SUs remain on each, ask
+the agent to run the `projects` command — this is live, changing data, so it
+is not restated here. A job that omits `--account` when you have no primary
+group set, targets an allocation that has expired, or targets one that has
+run out of SUs, will fail at submission time.
 
-Four places to keep data, each with a purpose:
+## Modules and compilers
 
-- `/home/<user>` — code, scripts, small files; ~4 TB quota.
-- `/data/<projectID>` — larger datasets and shared project results; requested
-  through the portal and charged, so it is opt-in per project.
-- `/tmp_work` — shared scratch; its contents are cleaned up automatically once
-  they age past about a week, so copy anything you want to keep back to home or
-  project storage before a job ends.
-- node-local disk — fast storage that exists only for a job's duration; stage
-  inputs onto it for I/O-heavy stages and copy results back out before the job
-  releases the node, because it is wiped when the job ends.
+Software on Bridges-2 is provided through environment modules, loaded by
+name. The compiler families available are `aocc` (AMD's Optimizing
+C/C++/Fortran Compiler, tuned for the EPYC CPUs), `intel` (Intel's compilers,
+paired with MKL), `gcc` (GNU), and `nvhpc` (NVIDIA's HPC SDK, needed for
+CUDA/GPU-targeted builds). MPI is available through three implementations —
+Intel MPI, OpenMPI, and MVAPICH2 — selected via their own modules; pick the
+one that matches the compiler family you built with. Loading conflicting
+module families (e.g. two different MPI implementations, or two compiler
+suites at once) at the same time is a common source of build/run failures —
+`module purge` before switching. Exact installed versions change over time,
+so ask the agent to list what's currently available rather than relying on a
+version number here.
 
-The shared filesystem is Lustre; the agent can report your current usage and quota
-on request.
+## Singularity containers
 
-## Software, compilers, and MPI
+Bridges-2 supports Singularity for bringing your own software stack. Run a
+program inside an existing image with `singularity exec`, or pull a
+ready-made image straight from a public registry with
+`singularity pull docker://<image>` and run that. This is the standard escape
+hatch when the software you need isn't available as a module or you need an
+exact, portable environment.
 
-Software is provided through environment modules. Because versions change, have
-the agent list what is installed live rather than relying on a frozen list — but a
-few stable conventions matter when building and launching:
+## Data transfer
 
-- **Intel oneAPI is the primary toolchain.** Loading the `intel` module brings in
-  the Intel compilers and **Intel MPI** together; this is the recommended default
-  for building and running MPI code on the Xeon nodes.
-- **Launch MPI work with `srun`.** Under Slurm, `srun` inherits the job's
-  allocation, so you don't pass process counts on the launch line — the resources
-  you requested for the job determine them. This is true regardless of MPI flavor.
-- **Open MPI is available as an alternative**, but its module **conflicts with
-  Intel MPI** — load one or the other, not both (unload/`module purge` first if
-  switching). Choosing Open MPI changes which module you load, not how you launch:
-  it is still `srun` under Slurm.
-- **Threaded code must be told its thread count** (match it to the cores you
-  reserve per process), or it may run with the wrong number and far slower.
+For moving data on or off the system — especially large datasets — use the
+dedicated Data Transfer Nodes at `data.bridges2.psc.edu` rather than the
+regular login nodes. They support `rsync`, `scp`, `sftp`, and Globus, and are
+tuned for sustained high-throughput transfer in a way the login nodes are
+not.
 
-Major preinstalled applications include Gaussian, GROMACS, AMBER, NAMD, GAMESS,
-ADF, ROOT, VMD, and GaussView — but confirm availability and version live, since
-the catalogue evolves.
+## Common failure modes
 
-## Running work through the agent
+A short list of the issues that most often stop a job before or during a
+run:
 
-You describe a job in resource terms — how many nodes, how many processes (MPI
-ranks) per node, how many threads per process, how much memory and wall time, and
-which project to charge — and the agent assembles and submits the batch job, then
-returns an identifier to track. You do not write batch scripts or recall scheduler
-flags yourself. Most jobs are pure-CPU MPI or a hybrid of MPI across nodes with
-threads within each node.
-
-One operational detail: compute nodes have no direct internet route. Outbound
-connections are relayed through a proxy on the front end (the
-`$SLURM_SUBMIT_HOST` on port 3128), which the agent sets up when a running job
-needs to fetch something.
-
-## Bringing your own environment with containers
-
-Singularity is available when you want to carry a specific software stack onto the
-machine. Pull a ready-made image from a public registry or build your own, then
-have the agent run your program inside it; for GPU jobs the agent enables
-container GPU access automatically.
-
-## Following jobs and untangling failures
-
-After submission, a job's queue position, state, and history come from the
-scheduler — ask the agent and it reports back in plain language, including why a
-waiting job is waiting (HBW2 orders jobs by fair-share priority). A job's console
-output is written to a file named `slurm-<jobid>.out` in the directory it was
-launched from, which the agent can read and summarize.
-
-When a job misbehaves, the cause is usually one of a few:
-
-- No project was named, or the project's core-time is exhausted.
-- It ran out of memory — move to a bigger memory share or the `lmc` partition.
-- It hit its wall-time limit — raise the limit or use `mpc_l` for longer runs.
-- Its thread count was left unset, so performance collapsed.
-- Conflicting MPI modules (Intel MPI and Open MPI) were loaded together.
-
-The agent can inspect the failed job's record and output to point at which it was.
-
-## Staying current
-
-HBW2 evolves — partitions, installed software, limits, and policies change. The
-authoritative sources are the portal and the live state of the machine, which the
-agent can query whenever a precise, current answer matters. For anything not
-covered here — especially accounts, allocations, and policy — fall back to those
-or to RIKEN R-CCS support.
+- **Missing, expired, or exhausted allocation.** No `--account` given (and no
+  default set), the named allocation has expired, or it's out of SUs — the
+  job won't start. Check with `projects`.
+- **Wrong or absent GPU type.** GPU requests must name one of `h100-80`,
+  `l40s-48`, `v100-32`, `v100-16`; an unspecified or nonexistent type fails
+  scheduling.
+- **EM walltime/mode mismatch.** EM jobs are batch-only (no interactive
+  sessions) and capped around 120 hours — an interactive EM request, or one
+  asking for longer than that, will be rejected.
+- **$HOME quota full.** The 25 GB home quota fills up easily if it's used for
+  data instead of code; once full, logins, compiles, and job submission can
+  all start failing. Move data to $PROJECT.
+- **Module conflicts.** Loading two compiler suites or two MPI
+  implementations together produces build or launch errors — `module purge`
+  and load only the set you need.

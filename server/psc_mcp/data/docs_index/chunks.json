@@ -1,0 +1,56 @@
+[
+  {
+    "breadcrumb": "PSC Bridges-2 Guide",
+    "url": "https://www.psc.edu/resources/bridges-2/user-guide/",
+    "text": "An original, plain-language orientation to PSC's Bridges-2 system, written for\nusers working through the agent. It records the site-specific facts that shape\nhow you ask for work — not general HPC/Linux background, and not a command\nreference. Anything that changes minute to minute (queue occupancy, your SU\nbalance, exact module versions) is left to the live system, which the agent\nqueries on demand instead of trusting a frozen number here.",
+    "id": 0
+  },
+  {
+    "breadcrumb": "PSC Bridges-2 Guide > Choosing a partition",
+    "url": "https://www.psc.edu/resources/bridges-2/user-guide/",
+    "text": "Bridges-2 is CPU-first: regular-memory (RM) nodes carry the bulk of the\nworkload, with GPU and Extreme-Memory (EM) partitions as first-class\nalternates for jobs that specifically need them.\n\n**RM-shared is the recommended default for most jobs.** It gives you a\nfractional slice of a regular-memory node (roughly 2 GB of RAM per core you\nrequest) rather than the whole thing. Because you're billed only for the\ncores and memory you actually use, RM-shared jobs charge fewer Service Units\nand tend to start faster than a request for a full node — use it unless your\njob specifically needs a whole node's resources.\n\nReach for the other partitions only when RM-shared doesn't fit:\n\n- **RM** — a full regular-memory node (128 cores, 256 GB). Use it when a job\n  genuinely needs all the cores/memory on one node, or needs multiple whole\n  nodes for large MPI jobs.\n- **RM-512** — the same full-node shape as RM but with 512 GB of memory\n  instead of 256 GB, for memory-hungry single-node jobs that don't need EM's\n  4 TB.\n- **EM (Extreme Memory)** — up to 4 TB of RAM on a 96-core node (roughly 1 TB\n  per 24 cores). Reserve this for jobs whose working set won't fit even in\n  RM-512. EM is batch-only (no interactive sessions) and allows much longer\n  wall times than the other partitions.\n- **GPU / GPU-shared** — for work that needs an accelerator. GPU gives you a\n  full GPU node; GPU-shared gives you a fractional slice (fewer GPUs, less\n  CPU) when your job doesn't need all eight GPUs on a node.",
+    "id": 1
+  },
+  {
+    "breadcrumb": "PSC Bridges-2 Guide > Requesting GPUs by type",
+    "url": "https://www.psc.edu/resources/bridges-2/user-guide/",
+    "text": "Bridges-2 has more than one GPU generation, so a GPU request must name which\nkind you want, not just how many. The available types are `h100-80`\n(NVIDIA H100, 80 GB), `l40s-48` (NVIDIA L40S, 48 GB), `v100-32` (NVIDIA V100,\n32 GB), and `v100-16` (NVIDIA V100, 16 GB).\n\nWhen you ask the agent for GPUs, give both the count and the type — the agent\nturns that into a batch request shaped like `--gpus=<type>:N` (e.g.\n`--gpus=v100-32:2` for two 32 GB V100s). Omitting the type, or asking for a\ntype that doesn't exist on the system, is one of the most common reasons a\njob fails to schedule — see Common failure modes below.",
+    "id": 2
+  },
+  {
+    "breadcrumb": "PSC Bridges-2 Guide > Storage tiers and what goes where",
+    "url": "https://www.psc.edu/resources/bridges-2/user-guide/",
+    "text": "Four storage locations, each suited to a different lifetime and access\npattern:\n\n- **$HOME** (`/jet/home/<user>`) — your login-node home directory. Small\n  quota (25 GB), meant for source code, scripts, and configuration — not\n  data. Filling it up breaks logins and job submission (see Common failure\n  modes).\n- **$PROJECT** (`/ocean/projects/<group>/<user>`, the \"Ocean\" filesystem) —\n  your persistent, allocation-backed storage for datasets, results, and\n  anything you need to keep across jobs. This is where project data belongs.\n- **$LOCAL** — node-local NVMe scratch that exists only for the lifetime of a\n  job. It's the fastest storage available and a good target for staging\n  inputs or writing heavy intermediate I/O during a run, but you must copy\n  anything you want to keep back to $PROJECT before the job ends — it's wiped\n  afterward.\n- **$RAMDISK** — an in-memory scratch area on your job's nodes, faster still\n  than $LOCAL but with the same rule: contents disappear when the job ends,\n  so treat it as working space only.\n\nBoth $HOME and $PROJECT are purged three months after the allocation that\nowns them expires, so renew or migrate data before that window closes.",
+    "id": 3
+  },
+  {
+    "breadcrumb": "PSC Bridges-2 Guide > Allocations and Service Units (SUs)",
+    "url": "https://www.psc.edu/resources/bridges-2/user-guide/",
+    "text": "Every job runs against an allocation, charged in Service Units. You (or the\nagent on your behalf) name which allocation to charge with `--account`\n(equivalently, the `account` field on a job request) using its ID — a short\ncode like `abc000000p`. If you belong to more than one allocation, ask the\nagent to switch your default with `change_primary_group` rather than passing\n`--account` on every job.\n\nTo see which allocations you belong to and how many SUs remain on each, ask\nthe agent to run the `projects` command — this is live, changing data, so it\nis not restated here. A job that omits `--account` when you have no primary\ngroup set, targets an allocation that has expired, or targets one that has\nrun out of SUs, will fail at submission time.",
+    "id": 4
+  },
+  {
+    "breadcrumb": "PSC Bridges-2 Guide > Modules and compilers",
+    "url": "https://www.psc.edu/resources/bridges-2/user-guide/",
+    "text": "Software on Bridges-2 is provided through environment modules, loaded by\nname. The compiler families available are `aocc` (AMD's Optimizing\nC/C++/Fortran Compiler, tuned for the EPYC CPUs), `intel` (Intel's compilers,\npaired with MKL), `gcc` (GNU), and `nvhpc` (NVIDIA's HPC SDK, needed for\nCUDA/GPU-targeted builds). MPI is available through three implementations —\nIntel MPI, OpenMPI, and MVAPICH2 — selected via their own modules; pick the\none that matches the compiler family you built with. Loading conflicting\nmodule families (e.g. two different MPI implementations, or two compiler\nsuites at once) at the same time is a common source of build/run failures —\n`module purge` before switching. Exact installed versions change over time,\nso ask the agent to list what's currently available rather than relying on a\nversion number here.",
+    "id": 5
+  },
+  {
+    "breadcrumb": "PSC Bridges-2 Guide > Singularity containers",
+    "url": "https://www.psc.edu/resources/bridges-2/user-guide/",
+    "text": "Bridges-2 supports Singularity for bringing your own software stack. Run a\nprogram inside an existing image with `singularity exec`, or pull a\nready-made image straight from a public registry with\n`singularity pull docker://<image>` and run that. This is the standard escape\nhatch when the software you need isn't available as a module or you need an\nexact, portable environment.",
+    "id": 6
+  },
+  {
+    "breadcrumb": "PSC Bridges-2 Guide > Data transfer",
+    "url": "https://www.psc.edu/resources/bridges-2/user-guide/",
+    "text": "For moving data on or off the system — especially large datasets — use the\ndedicated Data Transfer Nodes at `data.bridges2.psc.edu` rather than the\nregular login nodes. They support `rsync`, `scp`, `sftp`, and Globus, and are\ntuned for sustained high-throughput transfer in a way the login nodes are\nnot.",
+    "id": 7
+  },
+  {
+    "breadcrumb": "PSC Bridges-2 Guide > Common failure modes",
+    "url": "https://www.psc.edu/resources/bridges-2/user-guide/",
+    "text": "A short list of the issues that most often stop a job before or during a\nrun:\n\n- **Missing, expired, or exhausted allocation.** No `--account` given (and no\n  default set), the named allocation has expired, or it's out of SUs — the\n  job won't start. Check with `projects`.\n- **Wrong or absent GPU type.** GPU requests must name one of `h100-80`,\n  `l40s-48`, `v100-32`, `v100-16`; an unspecified or nonexistent type fails\n  scheduling.\n- **EM walltime/mode mismatch.** EM jobs are batch-only (no interactive\n  sessions) and capped around 120 hours — an interactive EM request, or one\n  asking for longer than that, will be rejected.\n- **$HOME quota full.** The 25 GB home quota fills up easily if it's used for\n  data instead of code; once full, logins, compiles, and job submission can\n  all start failing. Move data to $PROJECT.\n- **Module conflicts.** Loading two compiler suites or two MPI\n  implementations together produces build or launch errors — `module purge`\n  and load only the set you need.",
+    "id": 8
+  }
+]
