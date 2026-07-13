@@ -1,27 +1,56 @@
 ---
-name: hokusai-monitoring-jobs
-description: Use when the user asks about the status, progress, output, history, or failure of jobs on HOKUSAI BigWaterfall2 (HBW2), or about queue and node availability.
+name: psc-monitoring-jobs
+description: Use when the user asks about the status, progress, output, history, or failure of jobs on PSC Bridges-2, or about queue and node availability.
 ---
 
-# Monitoring jobs on HOKUSAI BigWaterfall2 (HBW2)
+# Monitoring jobs on PSC Bridges-2
 
 ## Status checks
 
-- **One job**: `get_job_status` — `state` is normalized (QUEUED/ACTIVE/COMPLETED/FAILED/CANCELED); `native_state` is Slurm's (PD/R/CG/CD/CA/F/NF/TO…). A QUEUED job's `reason` field says why it waits (`Resources`, `Priority`, …). HBW2 orders jobs by per-project fair-share priority.
-- **My recent jobs**: `get_job_statuses` with an empty list (last 2 days), or pass specific IDs.
-- **Cluster availability**: `get_resources` — per-partition allocated/idle/other/total node counts. Idle nodes can start jobs immediately.
-- **Core-time budget**: `run_command_on_cluster("listcpu -p <project>")` — jobs are rejected once a project's allocated core-time is used up.
+- **One job**: `get_job_status` — `state` is normalized (QUEUED/ACTIVE/
+  COMPLETED/FAILED/CANCELED); `meta_data.native_state` is Slurm's raw state.
+  A QUEUED or HELD job's `message` field carries the `squeue` wait reason
+  (`Resources`, `Priority`, `AssocGrpCPUMinsLimit`, …).
+- **Several/recent jobs**: `get_job_statuses` with an empty list (last 2
+  days), or pass specific job IDs to check several at once.
+- **Cluster availability**: `get_resources` — per-partition allocated/idle/
+  other/total node counts. Idle nodes on RM-shared/RM mean a CPU job should
+  start quickly; check GPU/GPU-shared idle counts before assuming a GPU job
+  will queue for a while.
+- **Allocation / SU budget**: `run_command_on_cluster("projects")` — jobs are
+  rejected at submission once an allocation's SUs are used up, or if the
+  allocation has expired.
 
 ## Job output and failure triage
 
-1. Stdout/stderr default to `<workdir>/slurm-<job_id>.out` (workdir is in the status record). Read with `fs_tail` (or `fs_head`/`fs_view`).
-2. Common HBW2 failure modes:
-   - **Missing account / no core-time** → job rejected or never starts; check `listcpu -p <project>` and that `--account` is set.
-   - **OOM** → `native_state` OUT_OF_MEMORY; raise `resources.memory`, reduce ranks/threads per node, or move large-memory work to the `lmc` partition.
-   - **Time limit** → `native_state` TIMEOUT; raise `duration` (max 24h on `mpc`, 72h on `mpc_l`).
-   - **Wrong thread/rank count** → performance collapse when `OMP_NUM_THREADS` wasn't set; check the script and the `--cpus-per-task`/`OMP_NUM_THREADS` pairing.
-   - **Module conflict** → e.g. loading `openmpi` while `intelmpi` is loaded; `module purge` first.
-3. The exact script that was submitted is kept in `~/.hokusai/jobs/` — `fs_view` it when debugging.
+1. Stdout/stderr default to `<workdir>/slurm-<job_id>.out`, where `workdir`
+   comes from the status record's `meta_data` (it's `$HOME` unless the
+   JobSpec's `directory` was set, e.g. to somewhere under `$PROJECT`). Read
+   it with `fs_tail` (or `fs_head` / `fs_view` for the whole file).
+2. Common Bridges-2 failure modes:
+   - **Missing, expired, or exhausted allocation** → job is rejected at
+     submission, or a queued job never starts. Check with
+     `run_command_on_cluster("projects")` and confirm `--account` (or the
+     configured default) names a valid, non-expired allocation with SUs
+     remaining.
+   - **Wrong or absent GPU type** → GPU/GPU-shared jobs must specify one of
+     `h100-80`, `l40s-48`, `v100-32`, `v100-16` in `gpu_type`; an unspecified
+     or nonexistent type fails scheduling. Check the JobSpec that was
+     submitted (see step 3 below).
+   - **EM walltime/mode mismatch** → EM jobs are batch-only (no interactive
+     sessions) and capped around 120 hours; an interactive EM request, or one
+     asking for a longer walltime, is rejected.
+   - **`$HOME` quota full** → the 25 GB home quota fills up fast if used for
+     data instead of code; once full, logins, compiles, staging files with
+     `fs_upload`, and job submission can all start failing. Check with
+     `run_command_on_cluster("du -sh $HOME")` and move data to `$PROJECT`
+     (Ocean).
+   - **Module conflicts** → loading two compiler suites (e.g. `aocc` and
+     `intel`) or two MPI implementations together produces build/launch
+     errors; `module purge` before loading the intended set.
+3. The exact script that was submitted is kept under `~/.psc/jobs/` on the
+   cluster — `fs_view` it when debugging a failure (partition, `--account`,
+   `--gpus`, `--mem`, and module/environment lines are all visible there).
 
 ## Live job inspection
 

@@ -1,65 +1,67 @@
 ---
-name: hokusai-configuring
-description: Use when the user wants to set up, configure, or troubleshoot HokusaiAgent — SSH access to the HOKUSAI BigWaterfall2 (HBW2) front-end, the default project/account, the optional embedding endpoint for docs search, or the ~/.hokusai/config.json file. Also use when hokusai tools fail with connection or account errors.
+name: psc-configuring
+description: Use when the user wants to set up, configure, or troubleshoot the PSC Bridges-2 agent — SSH access to the Bridges-2 login node (bridges2.psc.edu), the default allocation ID, or the ~/.psc/config.json file. Also use when psc tools fail with connection or allocation errors.
 ---
 
-# Configuring HokusaiAgent
+# Configuring the PSC Bridges-2 agent
 
-Settings live in `~/.hokusai/config.json` (env vars `HOKUSAI_HOST`,
-`HOKUSAI_ACCOUNT`, `HOKUSAI_EMBED_API_KEY` override it; the embedding key also
-falls back to the shared `RCCS_EMBED_API_KEY` — see below):
+Settings live in `~/.psc/config.json` (env vars `PSC_HOST` / `PSC_ACCOUNT`
+override the file; `PSC_CONFIG` overrides the file's path):
 
 ```json
 {
-  "ssh": {"host": "hokusai"},
-  "account": "RB999999",
-  "embedding": {"api_key": "..."}
+  "ssh": {"host": "bridges2.psc.edu"},
+  "account": "abc000000p"
 }
 ```
 
 ## Guided setup — interview the user, then write the file
 
-Read the existing `~/.hokusai/config.json` first (if any) and only ask about
+Read the existing `~/.psc/config.json` first (if any) and only ask about
 what's missing or being changed.
 
-1. **SSH** — ask how they reach the HBW2 front-end:
+1. **SSH** — ask how they reach the Bridges-2 login node:
    - An alias in `~/.ssh/config` (recommended) → `"host": "<alias>"`.
-   - Otherwise username + hostname → `"host": "user@hokusai.riken.jp"`,
+   - Otherwise username + hostname → `"host": "user@bridges2.psc.edu"`,
      and offer to add a proper alias block to `~/.ssh/config` instead.
-     (`hokusai.riken.jp` round-robins to `hokusai1..4.riken.jp`.)
+     (Data transfers use the separate `data.bridges2.psc.edu` DTNs — not
+     needed here, only for large file movement.)
    - Verify with: `ssh -o BatchMode=yes <host> 'echo ok'` (BatchMode matters —
-     the MCP server cannot answer password prompts; key-based auth is required.
-     Public keys are registered on the HBW2 Portal: https://hokusai.riken.jp/hbw2/).
-2. **Default account/project** — HBW2 requires `--account <projectID>` for every
-   job. Ask for the project ID (e.g. `RB999999` for RIKEN projects) and store it
-   as `"account"`. A JobSpec can still override it per job. If the user has only
-   one project, `listcpu` on the front-end shows it.
-3. **Embedding API key** (optional — improves docs search). Docs search uses a
-   shared RIKEN embedding service (BGE-M3 at `http://llm.ai.r-ccs.riken.jp:11434/v1`).
-   The endpoint and model are fixed; the only setting is the `api_key`. Ask the
-   user for it and store it under `embedding.api_key`. Without it, search falls
-   back to BM25 keyword matching (still useful). The committed index already has
-   vectors, so no rebuild is needed — the key just unlocks semantic *query* matching.
-   - **Shared key across R-CCS plugins**: this is the *same* endpoint other RIKEN
-     R-CCS plugins use (e.g. the AI4S plugin). If the user runs more than one, they
-     can `export RCCS_EMBED_API_KEY=<key>` once instead of putting the key in each
-     plugin's config — both `HOKUSAI_EMBED_API_KEY` and the config file still take
-     precedence over it when set.
-4. **Write the file**, then `chmod 600 ~/.hokusai/config.json` — it may hold an
-   API key. Never commit it or echo the key back in conversation.
-5. **Validate** with the doctor (checks config, SSH, Slurm, embedding, index):
+     the MCP server cannot answer password or MFA prompts; key-based auth is
+     required. Register the public key through the PSC portal / ACCESS
+     account, not by password login: https://www.psc.edu/resources/bridges-2/user-guide/).
+2. **Default allocation** — Bridges-2 requires `--account <allocationID>` for
+   every job. Ask for the allocation's charge ID (a short code like
+   `abc000000p`) and store it as `"account"`. A JobSpec can still override it
+   per job. If the user isn't sure which allocation(s) they belong to, run
+   `projects` (via `run_command_on_cluster`) once SSH is working — it lists
+   every allocation they can charge along with remaining Service Units (SUs).
+   If they belong to more than one, `change_primary_group` sets the default
+   used when a job omits `--account` in a Slurm session; this skill's
+   `account` setting is a separate, agent-side default and should normally
+   match whichever allocation the user wants charged by default.
+3. **Write the file**, then `chmod 600 ~/.psc/config.json`. It doesn't hold
+   secrets today (no password or API key), but keep the permissions tight in
+   case that changes.
+4. **Validate** with the doctor (checks config, SSH, Slurm, docs index):
    ```bash
-   uv tool run --quiet --from git+https://github.com/RIKEN-RCCS/Hokusai-Agent.git@main#subdirectory=server hokusai-doctor
+   uv tool run --quiet --from git+https://github.com/TengxiangLii/PSC-Agent.git@main#subdirectory=server psc-doctor
    ```
-   (From a checkout of the repo: `server/run.sh hokusai_mcp.doctor` also works.)
+   (From a checkout of the repo: `server/run.sh psc_mcp.doctor` also works.)
 
 ## Notes
 
-- Settings are read per-call, so account and embedding changes apply
-  immediately; an SSH host change needs the hokusai-hpc server restarted
-  (reconnect MCP servers or restart Claude Code).
-- The embedding endpoint is shared RIKEN infrastructure and is reachable from
-  the RIKEN network. Off-network (or without a key), docs search transparently
-  uses BM25 keyword matching over the same content — no configuration needed.
-- The endpoint and model (`bge-m3:567m`) are **not** user-configurable: the
-  committed `embeddings.npy` is tied to that exact model.
+- Settings are read per-call, so an account change applies immediately; an
+  SSH host change needs the psc-hpc server restarted (reconnect MCP servers
+  or restart Claude Code).
+- **Docs search needs no key.** Unlike some sibling HPC-agent plugins,
+  Bridges-2 has no PSC-reachable shared embedding service, so the docs index
+  ships as BM25 keyword search only — there's nothing to configure and no
+  embedding endpoint to reach. `search_docs` works fully offline out of the
+  box. (An embedding endpoint can be wired in later by a maintainer rebuilding
+  the index with `rag.ingest`, but that's a development-time change, not
+  something to ask the user to configure here.)
+- If `psc-doctor` reports the SSH check failing with a password prompt, the
+  most common cause is a public key that hasn't been registered on the PSC
+  portal/ACCESS account yet, or an `~/.ssh/config` alias that doesn't specify
+  `IdentityFile`/`User` correctly.
