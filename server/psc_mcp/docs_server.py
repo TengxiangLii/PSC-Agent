@@ -1,7 +1,7 @@
-"""MCP server for searching the HOKUSAI BigWaterfall2 (HBW2) guide.
+"""MCP server for searching the PSC Bridges-2 guide.
 
 Read-only and needs no SSH access. Uses the pre-built packaged index in
-psc_mcp/data/docs_index (built from psc_mcp/data/hokusai_guide.md, an
+psc_mcp/data/docs_index (built from psc_mcp/data/psc_guide.md, an
 original orientation guide). Search is BM25
 keyword matching by default; if an embedding endpoint is configured and the index
 has vectors, semantic search is used instead, with fallback to keyword search.
@@ -14,7 +14,7 @@ from psc_mcp import config
 from psc_mcp.rag.store import DocsIndex
 from psc_mcp.serving import serve
 
-mcp = FastMCP("hokusai-docs")
+mcp = FastMCP("psc-docs")
 
 
 @lru_cache(maxsize=1)
@@ -30,9 +30,9 @@ def _format(result: dict) -> str:
 
 @mcp.tool()
 def search_docs(query: str, top_k: int = 4) -> str:
-    """Search the HOKUSAI BigWaterfall2 (HBW2) documentation guide.
+    """Search the PSC Bridges-2 documentation guide.
 
-    Always call this first before answering any question about HBW2 specifics:
+    Always call this first before answering any question about Bridges-2 specifics:
     partitions, job submission, projects/accounts, storage, login procedure,
     module names, or any machine-specific detail. Do not rely on prior knowledge
     or the orientation facts embedded in skills — those are fallback aids, not
@@ -61,7 +61,7 @@ def search_docs(query: str, top_k: int = 4) -> str:
 
 @mcp.tool()
 def list_doc_sections() -> str:
-    """List every section of the HBW2 guide (table of contents)."""
+    """List every section of the Bridges-2 guide (table of contents)."""
     lines = [f"- {c['breadcrumb']}  ({c['url']})" for c in _index().chunks]
     return "\n".join(lines)
 

@@ -1,7 +1,7 @@
-"""Build the documentation index from the HokusaiAgent guide.
+"""Build the documentation index from the PSC Bridges-2 guide.
 
-The docs source is `psc_mcp/data/hokusai_guide.md` — an original, plain-language guide to
-HOKUSAI BigWaterfall2 written for users working through the agent. (It is *not* a
+The docs source is `psc_mcp/data/psc_guide.md` — an original, plain-language guide to
+PSC Bridges-2 written for users working through the agent. (It is *not* a
 copy of the vendor User's Guide: facts only, in our own words, so the committed
 index can be freely distributed.) This ingester chunks the markdown by heading
 and writes psc_mcp/data/docs_index/chunks.json (+ embeddings.npy).
@@ -10,8 +10,8 @@ and writes psc_mcp/data/docs_index/chunks.json (+ embeddings.npy).
     python -m psc_mcp.rag.ingest --source FILE    # use a specific markdown file
     python -m psc_mcp.rag.ingest --no-embed       # keyword-only index
 
-Embeddings use the shared RIKEN endpoint (config.EMBED_BASE_URL / EMBED_MODEL)
-and require an API key (HOKUSAI_EMBED_API_KEY or embedding.api_key in the config
+Embeddings use the configured embedding endpoint (config.EMBED_BASE_URL / EMBED_MODEL)
+and require an API key (PSC_EMBED_API_KEY or embedding.api_key in the config
 file). Without a key, ingest writes a BM25-only index and says so.
 
 End users never need to run this — chunks.json (+ embeddings.npy) is committed.
@@ -85,7 +85,7 @@ def build_index(source: Path, out_dir: Path, embed: bool) -> None:
     if not config.embed_api_key():
         emb_path.unlink(missing_ok=True)
         print("No embedding API key configured — wrote a BM25-only index "
-              "(set HOKUSAI_EMBED_API_KEY and re-run to add vectors).")
+              "(set PSC_EMBED_API_KEY and re-run to add vectors).")
         return
 
     import numpy as np

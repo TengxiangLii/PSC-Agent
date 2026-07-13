@@ -33,5 +33,5 @@ class EmbeddingClient:
 
 
 def get_client() -> EmbeddingClient:
-    """Build a client from the configuration (shared RIKEN endpoint + model)."""
+    """Build a client from the configuration (the configured embedding endpoint + model)."""
     return EmbeddingClient(config.EMBED_BASE_URL, config.EMBED_MODEL, config.embed_api_key())

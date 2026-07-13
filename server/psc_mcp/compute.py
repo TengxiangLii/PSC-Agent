@@ -70,7 +70,7 @@ def render_script(spec: JobSpec) -> str:
         mb = max(1, res.memory // (1024 * 1024))
         lines.append(f"#SBATCH --mem={mb}M")
 
-    # HBW2 requires --account for job execution; fall back to the config default.
+    # Bridges-2 requires --account for job execution; fall back to the config default.
     account = attr.account or config.default_account()
     if account:
         lines.append(f"#SBATCH --account={account}")
@@ -101,7 +101,7 @@ def render_script(spec: JobSpec) -> str:
         command += " " + " ".join(shlex.quote(a) for a in spec.arguments)
 
     if spec.container:
-        # HBW2 provides Singularity; wrap the command in `singularity exec`.
+        # Bridges-2 provides Singularity; wrap the command in `singularity exec`.
         c = spec.container
         sing_flags = []
         if res.gpus or res.gpu_cores_per_process:

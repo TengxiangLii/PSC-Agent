@@ -35,7 +35,7 @@ async def docs_checks() -> None:
         async with ClientSession(read, write) as session:
             await session.initialize()
             tools = [t.name for t in (await session.list_tools()).tools]
-            print(f"hokusai-docs tools: {tools}\n")
+            print(f"psc-docs tools: {tools}\n")
             await call(session, "search_docs",
                        {"query": "how do I submit an MPI batch job", "top_k": 2})
 
@@ -46,11 +46,11 @@ async def hpc_checks(submit: bool) -> None:
         async with ClientSession(read, write) as session:
             await session.initialize()
             tools = [t.name for t in (await session.list_tools()).tools]
-            print(f"hokusai-hpc tools: {tools}\n")
+            print(f"psc-hpc tools: {tools}\n")
 
             await call(session, "get_facility")
             await call(session, "get_resources")
-            await call(session, "get_resource", {"resource_id": "hokusai"})
+            await call(session, "get_resource", {"resource_id": "bridges2"})
             projects_text = await call(session, "get_projects")
             assert projects_text.strip(), "get_projects returned empty"
             first_project = json.loads(projects_text.strip().split("\n\n")[0])
@@ -59,55 +59,55 @@ async def hpc_checks(submit: bool) -> None:
 
             # filesystem utilities
             await call(session, "fs_upload",
-                       {"path": "/tmp/hokusai-smoke.txt", "content": "smoke test\n"})
-            csum1 = await call(session, "fs_checksum", {"path": "/tmp/hokusai-smoke.txt"})
-            b64 = await call(session, "fs_download", {"path": "/tmp/hokusai-smoke.txt"})
+                       {"path": "/tmp/psc-smoke.txt", "content": "smoke test\n"})
+            csum1 = await call(session, "fs_checksum", {"path": "/tmp/psc-smoke.txt"})
+            b64 = await call(session, "fs_download", {"path": "/tmp/psc-smoke.txt"})
             import base64
             assert base64.b64decode(b64.strip()).decode() == "smoke test\n", "download content mismatch"
             await call(session, "fs_cp",
-                       {"src": "/tmp/hokusai-smoke.txt", "dst": "/tmp/hokusai-smoke-copy.txt"})
-            csum2 = await call(session, "fs_checksum", {"path": "/tmp/hokusai-smoke-copy.txt"})
+                       {"src": "/tmp/psc-smoke.txt", "dst": "/tmp/psc-smoke-copy.txt"})
+            csum2 = await call(session, "fs_checksum", {"path": "/tmp/psc-smoke-copy.txt"})
             assert csum1.split()[0] == csum2.split()[0], "checksum mismatch after cp"
             await call(session, "fs_mv",
-                       {"src": "/tmp/hokusai-smoke-copy.txt", "dst": "/tmp/hokusai-smoke-moved.txt"})
-            csum3 = await call(session, "fs_checksum", {"path": "/tmp/hokusai-smoke-moved.txt"})
+                       {"src": "/tmp/psc-smoke-copy.txt", "dst": "/tmp/psc-smoke-moved.txt"})
+            csum3 = await call(session, "fs_checksum", {"path": "/tmp/psc-smoke-moved.txt"})
             assert csum1.split()[0] == csum3.split()[0], "checksum changed across mv"
             await call(session, "run_command_on_cluster",
-                       {"command": "rm -f /tmp/hokusai-smoke.txt /tmp/hokusai-smoke-moved.txt"})
+                       {"command": "rm -f /tmp/psc-smoke.txt /tmp/psc-smoke-moved.txt"})
 
             # chmod / chown / symlink / compress / extract
             await call(session, "fs_upload",
-                       {"path": "/tmp/hokusai-fs-test.txt", "content": "hello\n"})
+                       {"path": "/tmp/psc-fs-test.txt", "content": "hello\n"})
             await call(session, "fs_chmod",
-                       {"path": "/tmp/hokusai-fs-test.txt", "mode": "644"})
+                       {"path": "/tmp/psc-fs-test.txt", "mode": "644"})
             await call(session, "fs_symlink",
-                       {"path": "/tmp/hokusai-fs-test.txt", "link_path": "/tmp/hokusai-fs-link.txt"})
+                       {"path": "/tmp/psc-fs-test.txt", "link_path": "/tmp/psc-fs-link.txt"})
             await call(session, "fs_compress",
-                       {"path": "/tmp/hokusai-fs-test.txt",
-                        "target_path": "/tmp/hokusai-fs-test.tar.gz",
+                       {"path": "/tmp/psc-fs-test.txt",
+                        "target_path": "/tmp/psc-fs-test.tar.gz",
                         "compression": "gzip"})
             await call(session, "fs_extract",
-                       {"path": "/tmp/hokusai-fs-test.tar.gz",
-                        "target_path": "/tmp/hokusai-fs-extracted",
+                       {"path": "/tmp/psc-fs-test.tar.gz",
+                        "target_path": "/tmp/psc-fs-extracted",
                         "compression": "gzip"})
             await call(session, "run_command_on_cluster",
-                       {"command": "rm -rf /tmp/hokusai-fs-test.txt /tmp/hokusai-fs-link.txt "
-                                   "/tmp/hokusai-fs-test.tar.gz /tmp/hokusai-fs-extracted"})
+                       {"command": "rm -rf /tmp/psc-fs-test.txt /tmp/psc-fs-link.txt "
+                                   "/tmp/psc-fs-test.tar.gz /tmp/psc-fs-extracted"})
 
             if not submit:
                 return
 
-            # container: run a CPU job inside a Singularity image on the MPC.
+            # container: run a CPU job inside a Singularity image on RM-shared.
             # Requires a .sif in $HOME (e.g. singularity pull docker://ubuntu:24.04);
             # skip gracefully if absent rather than failing the whole suite.
             sif = "$HOME/ubuntu_24.04.sif"
             sif_stat = await session.call_tool("fs_stat", {"path": sif})
             if not sif_stat.isError:
                 container_spec = {
-                    "name": "hokusai-container-test",
+                    "name": "psc-container-test",
                     "executable": "cat /etc/os-release && uname -m",
                     "resources": {"node_count": 1, "processes_per_node": 1},
-                    "attributes": {"duration": "00:05:00", "queue_name": "mpc"},
+                    "attributes": {"duration": "00:05:00", "queue_name": "RM-shared"},
                     "container": {"image": sif},
                 }
                 out_c = await call(session, "submit_job", {"spec": container_spec})
@@ -131,21 +131,21 @@ async def hpc_checks(submit: bool) -> None:
 
             # update_job: submit a CPU job, extend its wall time, then cancel
             spec_hold = {
-                "name": "hokusai-update-test",
+                "name": "psc-update-test",
                 "executable": "sleep 300",
-                "attributes": {"duration": "00:05:00", "queue_name": "mpc"},
+                "attributes": {"duration": "00:05:00", "queue_name": "RM-shared"},
                 "resources": {"node_count": 1, "processes_per_node": 1},
             }
             out_hold = await call(session, "submit_job", {"spec": spec_hold})
             hold_id = json.loads(out_hold)["job_id"]
             await call(session, "update_job",
-                       {"job_id": hold_id, "time_limit": "00:10:00", "name": "hokusai-updated"})
+                       {"job_id": hold_id, "time_limit": "00:10:00", "name": "psc-updated"})
             await call(session, "cancel_job", {"job_id": hold_id})
 
             spec = {
-                "name": "hokusai-smoke",
+                "name": "psc-smoke",
                 "executable": "hostname && lscpu | grep 'Model name' && echo cores: $SLURM_JOB_CPUS_PER_NODE",
-                "attributes": {"duration": "00:05:00", "queue_name": "mpc"},
+                "attributes": {"duration": "00:05:00", "queue_name": "RM-shared"},
                 "resources": {"node_count": 1, "processes_per_node": 1},
             }
             out = await call(session, "submit_job", {"spec": spec})
