@@ -58,3 +58,12 @@ For an ACTIVE job, peek at its node with:
 `run_command_on_cluster("squeue --jobs=<id> --long")` for the node list, then
 `run_command_on_cluster("srun --overlap --jobid <id> <command>")` for a quick
 check on the allocated node (e.g. `top -bn1`, or `nvidia-smi` for a GPU job).
+
+## Changing a queued or running job
+
+`update_job` (backed by `scontrol update`) can rename a job or change its
+partition/account/reservation while it is still queued. It can also change the
+wall-clock limit, but Bridges-2 only lets a normal user **lower** a job's
+`TimeLimit`, never raise it — asking for more time returns
+`Access/permission denied`. If a job needs more wall time than it was given,
+cancel it and resubmit with a larger `duration`.

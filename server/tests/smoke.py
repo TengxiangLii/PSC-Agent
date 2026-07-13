@@ -129,17 +129,20 @@ async def hpc_checks(submit: bool) -> None:
             else:
                 print(">>> no $HOME/ubuntu_24.04.sif — skipping container test\n")
 
-            # update_job: submit a CPU job, extend its wall time, then cancel
+            # update_job: submit a CPU job, then reduce its wall time and rename it,
+            # then cancel. Bridges-2 policy lets users *lower* a job's TimeLimit
+            # (and change its Name) but not *raise* it, so we shorten rather than
+            # extend here.
             spec_hold = {
                 "name": "psc-update-test",
                 "executable": "sleep 300",
-                "attributes": {"duration": "00:05:00", "queue_name": "RM-shared"},
+                "attributes": {"duration": "00:10:00", "queue_name": "RM-shared"},
                 "resources": {"node_count": 1, "processes_per_node": 1},
             }
             out_hold = await call(session, "submit_job", {"spec": spec_hold})
             hold_id = json.loads(out_hold)["job_id"]
             await call(session, "update_job",
-                       {"job_id": hold_id, "time_limit": "00:10:00", "name": "psc-updated"})
+                       {"job_id": hold_id, "time_limit": "00:05:00", "name": "psc-updated"})
             await call(session, "cancel_job", {"job_id": hold_id})
 
             spec = {
