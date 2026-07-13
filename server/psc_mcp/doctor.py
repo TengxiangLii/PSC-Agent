@@ -1,4 +1,4 @@
-"""Health checks for the HokusaiAgent configuration.
+"""Health checks for the PSCAgent configuration.
 
     python -m psc_mcp.doctor
 
@@ -32,11 +32,11 @@ def check_ssh() -> bool:
     from psc_mcp.middleware import run_command
     host = config.ssh_host()
     try:
-        output = run_command("echo hokusai-ok && hostname")
+        output = run_command("echo psc-ok && hostname")
     except Exception as e:
         print(f"{FAIL} ssh ({host}): {e}")
         return False
-    if "hokusai-ok" not in output:
+    if "psc-ok" not in output:
         print(f"{FAIL} ssh ({host}): unexpected response: {output[:200]}")
         return False
     print(f"{OK} ssh ({host}): connected to {output.strip().splitlines()[-1]}")
@@ -77,7 +77,7 @@ def check_docs_index() -> bool:
         n_chunks = len(json.load(f))
     emb_path = config.DOCS_INDEX_DIR / "embeddings.npy"
     if not emb_path.exists():
-        print(f"{OK} docs index: {n_chunks} chunks (BM25 keyword search — the HBW2 default)")
+        print(f"{OK} docs index: {n_chunks} chunks (BM25 keyword search — the Bridges-2 default)")
         return True
     import numpy as np
     n_vectors = np.load(emb_path).shape[0]

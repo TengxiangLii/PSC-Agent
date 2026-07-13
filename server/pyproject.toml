@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "psc-mcp"
-version = "0.2.15"
+version = "0.1.0"
 description = "MCP servers for the PSC Bridges-2 supercomputer: Slurm interaction and documentation search."
 requires-python = ">=3.10"
 dependencies = [

@@ -1,26 +1,26 @@
 {
-  "name": "hokusai",
-  "version": "0.2.15",
-  "description": "Interact with the RIKEN HOKUSAI BigWaterfall2 (HBW2) supercomputer: submit and monitor Slurm jobs, manage files on the cluster, and search the official User's Guide.",
+  "name": "psc",
+  "version": "0.1.0",
+  "description": "Interact with the PSC Bridges-2 supercomputer: submit and monitor Slurm jobs, manage files on the cluster, and search the official User's Guide.",
   "author": {
-    "name": "William Dawson",
-    "email": "william.dawson@riken.jp"
+    "name": "TengxiangLii",
+    "email": "eipiequal21@gmail.com"
   },
-  "repository": "https://github.com/RIKEN-RCCS/Hokusai-Agent",
-  "keywords": ["hpc", "slurm", "riken", "hokusai", "bigwaterfall", "supercomputer"],
+  "repository": "https://github.com/TengxiangLii/PSC-Agent",
+  "keywords": ["hpc", "slurm", "psc", "bridges-2", "supercomputer"],
   "skills": "./skills/",
   "mcpServers": "./.mcp.json",
   "interface": {
-    "displayName": "Hokusai",
-    "shortDescription": "Submit and monitor HBW2 Slurm jobs and search HOKUSAI docs.",
-    "longDescription": "Interact with the RIKEN HOKUSAI BigWaterfall2 supercomputer from Codex: submit and monitor Slurm jobs, manage files on the cluster, and search the built-in HBW2 guide.",
-    "developerName": "RIKEN R-CCS",
+    "displayName": "Bridges-2",
+    "shortDescription": "Submit and monitor Bridges-2 Slurm jobs and search PSC docs.",
+    "longDescription": "Interact with the PSC Bridges-2 supercomputer from Codex: submit and monitor Slurm jobs, manage files on the cluster, and search the built-in Bridges-2 guide.",
+    "developerName": "PSC / TengxiangLii",
     "category": "Productivity",
     "capabilities": ["Interactive", "Write"],
     "defaultPrompt": [
-      "Show HOKUSAI cluster status.",
-      "Submit a small HBW2 test job.",
-      "Search the HBW2 guide."
+      "Show Bridges-2 cluster status.",
+      "Submit a small Bridges-2 test job.",
+      "Search the Bridges-2 guide."
     ]
   }
 }

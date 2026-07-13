@@ -1,14 +1,14 @@
 {
-  "name": "hokusai-marketplace",
+  "name": "psc-marketplace",
   "interface": {
-    "displayName": "Hokusai"
+    "displayName": "Bridges-2"
   },
   "plugins": [
     {
-      "name": "hokusai",
+      "name": "psc",
       "source": {
         "source": "local",
-        "path": "./plugins/hokusai"
+        "path": "./plugins/psc"
       },
       "policy": {
         "installation": "AVAILABLE",

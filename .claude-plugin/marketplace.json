@@ -1,14 +1,14 @@
 {
-  "name": "hokusai-marketplace",
+  "name": "psc-marketplace",
   "owner": {
-    "name": "William Dawson",
-    "email": "william.dawson@riken.jp"
+    "name": "TengxiangLii",
+    "email": "eipiequal21@gmail.com"
   },
   "plugins": [
     {
-      "name": "hokusai",
-      "source": "./plugins/hokusai",
-      "description": "Slurm job management and documentation search for the RIKEN HOKUSAI BigWaterfall2 supercomputer."
+      "name": "psc",
+      "source": "./plugins/psc",
+      "description": "Slurm job management + docs search for PSC Bridges-2"
     }
   ]
 }

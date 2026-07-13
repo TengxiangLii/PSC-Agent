@@ -8,7 +8,7 @@ hpc-ai-mcp/
 server/dataset-*
 remotemanager.log
 # Copyrighted vendor manuals are not committed; the docs index is built from our
-# own data/hokusai_guide.md instead — see AGENTS.md.
+# own data/psc_guide.md instead — see AGENTS.md.
 *.pdf
 # Third-party IRI spec (ALCF, no redistribution license) — fetch when needed (see AGENTS.md)
 openapi.json
